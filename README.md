@@ -2,6 +2,12 @@
 
 Application de **gestion des entraîneurs** d'une salle de sport, en C / GTK+ 2.
 
+## À propos de l'interface
+
+La maquette `test1.glade` a été réalisée avec une **ancienne version de Glade**, dont l'utilisation était imposée dans le cadre de ce projet académique. Son apparence, basée sur GTK+ 2, ne reflète pas les standards actuels de design. Ce choix répond à une contrainte pédagogique et non à une préférence esthétique ; une version destinée à un usage réel mériterait une interface modernisée.
+
+Le code C de l'interface a été écrit à la main en suivant cette maquette : il n'est pas généré par Glade.
+
 ## Fonctionnalités
 
 | Onglet | Action |
@@ -33,7 +39,5 @@ project1/
 │   ├── interface.c/.h  fenêtre et onglets
 │   └── callbacks.c/.h  actions des boutons
 ├── po/                 traductions
-└── test1.glade         maquette d'origine de l'interface
+└── test1.glade         maquette Glade (ancien format)
 ```
-
-L'interface est écrite en C d'après la maquette `test1.glade`. Ne la régénère pas avec Glade : le code serait écrasé.
