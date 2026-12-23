@@ -1,18 +1,35 @@
-# Fichiers compilés
+# Compilation
 *.o
-src/test1
 project1/src/test1
 
-# Fichiers générés par autotools
+# Fichiers générés par autogen.sh / configure
 Makefile
 Makefile.in
-configure
-config.*
-aclocal.m4
-autom4te.cache/
-stamp-h1
+Makefile.in.in
 .deps/
+autom4te.cache/
+aclocal.m4
+configure
+config.h
+config.h.in
+config.log
+config.status
+stamp-h1
+project1/ABOUT-NLS
+project1/COPYING
+project1/INSTALL
+project1/compile
+project1/config.rpath
+project1/depcomp
+project1/install-sh
+project1/missing
+project1/mkinstalldirs
+project1/m4/
+project1/po/*
+!project1/po/POTFILES.in
+!project1/po/ChangeLog
 
-# Sauvegardes
+# Données et sauvegardes
+entraineurs.txt
 *.bak
 *~

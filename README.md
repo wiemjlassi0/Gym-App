@@ -1,40 +1,39 @@
 # Gym-App
 
-Interface de **gestion des entraîneurs** d'une salle de sport, conçue avec Glade en C / GTK+ 2.
+Application de **gestion des entraîneurs** d'une salle de sport, en C / GTK+ 2.
 
-## État du projet
+## Fonctionnalités
 
-L'interface est décrite dans `project1/test1.glade`. La logique n'est pas encore implémentée :
-
-- `src/interface.c` et `src/callbacks.c` ne contiennent pas encore le code des fenêtres ni des actions ;
-- `src/main.c` initialise GTK mais n'affiche aucune fenêtre.
-
-## Écrans prévus
-
-| Onglet | Contenu |
+| Onglet | Action |
 |---|---|
-| Ajouter | Formulaire : nom, prénom, date de naissance, téléphone, adresse / code postal, e-mail, spécialité, sexe |
-| Modifier | Recherche par nom ou e-mail, chargement puis mise à jour |
-| Supprimer | Suppression avec fenêtre de confirmation |
-| Rechercher | Recherche d'entraîneurs |
+| Ajouter | Enregistrer un entraîneur, avec contrôle de la date, du téléphone et de l'e-mail |
+| Modifier | Rechercher par nom ou e-mail, charger, mettre à jour |
+| Supprimer | Supprimer après confirmation |
+| Rechercher | Rechercher par nom complet ou e-mail |
 
-## Structure
+Les données sont enregistrées dans `entraineurs.txt`, dans le dossier d'où le programme est lancé.
 
-```
-project1/
-├── src/           code C
-├── po/            traductions
-├── test1.glade    interface graphique
-└── configure.in, Makefile.am, autogen.sh   compilation
-```
-
-## Compilation (Linux)
-
-Prérequis : `gcc`, `make`, `autoconf`, `automake`, GLib et les fichiers de développement GTK+ 2.
+## Lancer (Ubuntu ou WSL)
 
 ```bash
+sudo apt install build-essential autoconf automake gettext libglib2.0-dev libgtk2.0-dev
 cd project1
 ./autogen.sh
 make
 ./src/test1
 ```
+
+## Structure
+
+```
+project1/
+├── src/
+│   ├── main.c          démarrage
+│   ├── trainer.c/.h    données, contrôles, fichier
+│   ├── interface.c/.h  fenêtre et onglets
+│   └── callbacks.c/.h  actions des boutons
+├── po/                 traductions
+└── test1.glade         maquette d'origine de l'interface
+```
+
+L'interface est écrite en C d'après la maquette `test1.glade`. Ne la régénère pas avec Glade : le code serait écrasé.

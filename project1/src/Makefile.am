@@ -9,7 +9,7 @@ bin_PROGRAMS = test1
 
 test1_SOURCES = \
 	main.c \
-	support.c support.h \
+	trainer.c trainer.h \
 	interface.c interface.h \
 	callbacks.c callbacks.h
 
