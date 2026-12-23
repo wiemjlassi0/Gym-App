@@ -1,0 +1,18 @@
+# Fichiers compilés
+*.o
+src/test1
+project1/src/test1
+
+# Fichiers générés par autotools
+Makefile
+Makefile.in
+configure
+config.*
+aclocal.m4
+autom4te.cache/
+stamp-h1
+.deps/
+
+# Sauvegardes
+*.bak
+*~
