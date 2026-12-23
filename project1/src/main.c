@@ -10,10 +10,12 @@
 
 #define DATA_FILE "entraineurs.txt"
 
+App app_data;
+
 int
 main (int argc, char *argv[])
 {
-  static App app;
+  const gchar *glade_file = "test1.glade";
   GError *error = NULL;
 
   gtk_set_locale ();
@@ -31,7 +33,16 @@ main (int argc, char *argv[])
       return 1;
     }
 
-  gtk_widget_show_all (create_main_window (&app));
+  /* Maquette du dossier courant, sinon celle du projet. */
+  if (!g_file_test (glade_file, G_FILE_TEST_EXISTS))
+    glade_file = GLADE_FILE;
+  if (!interface_load (&app_data, glade_file))
+    {
+      g_printerr ("Impossible de charger %s\n", glade_file);
+      return 1;
+    }
+
+  gtk_widget_show (app_data.window);
   gtk_main ();
   trainers_clear ();
   return 0;

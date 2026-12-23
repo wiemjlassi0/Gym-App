@@ -3,6 +3,7 @@
 INCLUDES = \
 	-DPACKAGE_DATA_DIR=\""$(datadir)"\" \
 	-DPACKAGE_LOCALE_DIR=\""$(prefix)/$(DATADIRNAME)/locale"\" \
+	-DGLADE_FILE=\""$(abs_top_srcdir)/test1.glade"\" \
 	@PACKAGE_CFLAGS@
 
 bin_PROGRAMS = test1

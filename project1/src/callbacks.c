@@ -7,6 +7,8 @@
 #include "callbacks.h"
 #include "trainer.h"
 
+extern App app_data;
+
 static void
 message (App *app, GtkMessageType type, const gchar *text)
 {
@@ -36,8 +38,16 @@ stripped (GtkWidget *entry)
   return g_strstrip (g_strdup (text_of (entry)));
 }
 
+/* La spécialité se trouve dans la zone de saisie de la liste déroulante. */
+static GtkWidget *
+combo_entry (GtkWidget *combo)
+{
+  return gtk_bin_get_child (GTK_BIN (combo));
+}
+
+/* "sexe" sert quand le formulaire n'a pas de boutons radio. */
 static Trainer *
-read_form (const Form *f)
+read_form (const Form *f, const gchar *sexe)
 {
   Trainer *t = trainer_new ();
 
@@ -50,9 +60,11 @@ read_form (const Form *f)
   t->adresse = stripped (f->adresse);
   t->code_postal = value_of (f->code_postal);
   t->email = stripped (f->email);
-  t->specialite = gtk_combo_box_get_active_text (GTK_COMBO_BOX (f->specialite));
-  t->sexe = g_strdup (gtk_toggle_button_get_active
-                      (GTK_TOGGLE_BUTTON (f->femme)) ? "Femme" : "Homme");
+  t->specialite = stripped (combo_entry (f->specialite));
+  if (f->femme != NULL)
+    sexe = gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (f->femme))
+           ? "Femme" : "Homme";
+  t->sexe = g_strdup (sexe);
   return t;
 }
 
@@ -60,11 +72,6 @@ read_form (const Form *f)
 static void
 fill_form (const Form *f, const Trainer *t)
 {
-  GtkTreeModel *model;
-  GtkTreeIter iter;
-  gboolean ok;
-  gint i = 0, active = -1;
-
   gtk_entry_set_text (GTK_ENTRY (f->nom), t ? t->nom : "");
   gtk_entry_set_text (GTK_ENTRY (f->prenom), t ? t->prenom : "");
   gtk_spin_button_set_value (GTK_SPIN_BUTTON (f->jour), t ? t->jour : 1);
@@ -75,60 +82,80 @@ fill_form (const Form *f, const Trainer *t)
   gtk_spin_button_set_value (GTK_SPIN_BUTTON (f->code_postal),
                              t ? t->code_postal : 0);
   gtk_entry_set_text (GTK_ENTRY (f->email), t ? t->email : "");
-
-  model = gtk_combo_box_get_model (GTK_COMBO_BOX (f->specialite));
-  for (ok = gtk_tree_model_get_iter_first (model, &iter); t && ok;
-       ok = gtk_tree_model_iter_next (model, &iter), i++)
-    {
-      gchar *name;
-
-      gtk_tree_model_get (model, &iter, 0, &name, -1);
-      if (strcmp (name, t->specialite) == 0)
-        active = i;
-      g_free (name);
-    }
-  gtk_combo_box_set_active (GTK_COMBO_BOX (f->specialite), active);
-
-  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON
-      (t && strcmp (t->sexe, "Femme") == 0 ? f->femme : f->homme), TRUE);
+  gtk_combo_box_set_active (GTK_COMBO_BOX (f->specialite), -1);
+  gtk_entry_set_text (GTK_ENTRY (combo_entry (f->specialite)),
+                      t ? t->specialite : "");
+  if (f->femme != NULL)
+    gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON
+        (t && strcmp (t->sexe, "Femme") == 0 ? f->femme : f->homme), TRUE);
 }
 
-static void
-append_row (GtkWidget *view, const Trainer *t)
+static gboolean
+wanted (const Trainer *t, const gchar *query)
+{
+  return query == NULL || *query == '\0' || trainer_matches (t, query);
+}
+
+/* Onglet Modifier (GtkTreeView). */
+static guint
+fill_edit_list (App *app, const gchar *query)
 {
   GtkListStore *store = GTK_LIST_STORE (gtk_tree_view_get_model
-                                        (GTK_TREE_VIEW (view)));
+                                        (GTK_TREE_VIEW (app->edit_list)));
   GtkTreeIter iter;
-  gchar *date = g_strdup_printf ("%02u/%02u/%04u", t->jour, t->mois, t->annee);
-  gchar *address = g_strdup_printf ("%s %04u", t->adresse, t->code_postal);
-
-  gtk_list_store_append (store, &iter);
-  gtk_list_store_set (store, &iter,
-                      COL_ID, t->id, COL_NOM, t->nom, COL_PRENOM, t->prenom,
-                      COL_SPECIALITE, t->specialite, COL_DATE, date,
-                      COL_TELEPHONE, t->telephone, COL_ADRESSE, address,
-                      COL_EMAIL, t->email, -1);
-  g_free (date);
-  g_free (address);
-}
-
-/* Affiche les fiches qui correspondent à "query" et retourne leur nombre. */
-static guint
-fill_list (GtkWidget *view, const gchar *query)
-{
   guint i, shown = 0;
 
-  gtk_list_store_clear (GTK_LIST_STORE (gtk_tree_view_get_model
-                                        (GTK_TREE_VIEW (view))));
+  gtk_list_store_clear (store);
   for (i = 0; i < trainers_count (); i++)
     {
       Trainer *t = trainers_nth (i);
 
-      if (query == NULL || *query == '\0' || trainer_matches (t, query))
-        {
-          append_row (view, t);
-          shown++;
-        }
+      if (!wanted (t, query))
+        continue;
+      gtk_list_store_append (store, &iter);
+      gtk_list_store_set (store, &iter, 0, t->id, 1, t->nom, 2, t->prenom,
+                          3, t->specialite, -1);
+      shown++;
+    }
+  return shown;
+}
+
+/* Onglet Supprimer (GtkCList). */
+static void
+fill_delete_list (App *app)
+{
+  GtkCList *list = GTK_CLIST (app->delete_list);
+  guint i;
+
+  gtk_clist_clear (list);
+  for (i = 0; i < trainers_count (); i++)
+    {
+      Trainer *t = trainers_nth (i);
+      gchar *cells[] = { t->nom, t->prenom, t->specialite };
+      gint row = gtk_clist_append (list, cells);
+
+      gtk_clist_set_row_data (list, row, GUINT_TO_POINTER (t->id));
+    }
+}
+
+/* Onglet Rechercher (GtkCTree). */
+static guint
+fill_search_tree (App *app, const gchar *query)
+{
+  GtkCTree *tree = GTK_CTREE (app->search_tree);
+  guint i, shown = 0;
+
+  gtk_clist_clear (GTK_CLIST (tree));
+  for (i = 0; i < trainers_count (); i++)
+    {
+      Trainer *t = trainers_nth (i);
+      gchar *cells[] = { t->nom, t->prenom, t->specialite };
+
+      if (!wanted (t, query))
+        continue;
+      gtk_ctree_insert_node (tree, NULL, NULL, cells, 0, NULL, NULL,
+                             NULL, NULL, TRUE, FALSE);
+      shown++;
     }
   return shown;
 }
@@ -136,23 +163,22 @@ fill_list (GtkWidget *view, const gchar *query)
 void
 refresh_lists (App *app)
 {
-  fill_list (app->edit_list, NULL);
-  fill_list (app->delete_list, NULL);
-  fill_list (app->search_list, NULL);
-  gtk_label_set_text (GTK_LABEL (app->search_status), "");
+  fill_edit_list (app, NULL);
+  fill_delete_list (app);
+  fill_search_tree (app, NULL);
 }
 
 static guint
-selected_id (GtkWidget *view)
+selected_edit_id (App *app)
 {
   GtkTreeSelection *selection;
   GtkTreeModel *model;
   GtkTreeIter iter;
   guint id = 0;
 
-  selection = gtk_tree_view_get_selection (GTK_TREE_VIEW (view));
+  selection = gtk_tree_view_get_selection (GTK_TREE_VIEW (app->edit_list));
   if (gtk_tree_selection_get_selected (selection, &model, &iter))
-    gtk_tree_model_get (model, &iter, COL_ID, &id, -1);
+    gtk_tree_model_get (model, &iter, 0, &id, -1);
   return id;
 }
 
@@ -179,10 +205,13 @@ report (App *app, GError *error)
   g_error_free (error);
 }
 
+/* Les fonctions suivantes sont appelées par les signaux du fichier Glade. */
+
 void
-on_save_clicked (GtkWidget *widget, App *app)
+on_save_clicked (GtkWidget *widget, gpointer data)
 {
-  Trainer *t = read_form (&app->add);
+  App *app = &app_data;
+  Trainer *t = read_form (&app->add, "Homme");
   GError *error = NULL;
 
   if (!accept (app, t, 0))
@@ -198,64 +227,57 @@ on_save_clicked (GtkWidget *widget, App *app)
 }
 
 void
-on_reset_clicked (GtkWidget *widget, App *app)
+on_reset_clicked (GtkWidget *widget, gpointer data)
 {
-  fill_form (&app->add, NULL);
+  fill_form (&app_data.add, NULL);
 }
 
 void
-on_add_cancel_clicked (GtkWidget *widget, App *app)
+on_add_cancel_clicked (GtkWidget *widget, gpointer data)
 {
-  fill_form (&app->add, NULL);
-  gtk_widget_grab_focus (app->add.nom);
+  fill_form (&app_data.add, NULL);
+  gtk_widget_grab_focus (app_data.add.nom);
 }
 
 void
-on_edit_search_clicked (GtkWidget *widget, App *app)
+on_edit_search_clicked (GtkWidget *widget, gpointer data)
 {
-  if (fill_list (app->edit_list, text_of (app->edit_query)) == 0)
+  App *app = &app_data;
+
+  if (fill_edit_list (app, text_of (app->edit_query)) == 0)
     message (app, GTK_MESSAGE_INFO, "Aucun entraîneur trouvé.");
 }
 
-static void
-load_trainer (App *app, guint id)
+void
+on_load_clicked (GtkWidget *widget, gpointer data)
 {
-  Trainer *t = trainers_find (id);
+  App *app = &app_data;
+  Trainer *t = trainers_find (selected_edit_id (app));
 
   if (t == NULL)
     {
       message (app, GTK_MESSAGE_WARNING, "Sélectionnez un entraîneur.");
       return;
     }
-  app->edit_id = id;
+  app->edit_id = t->id;
   fill_form (&app->edit, t);
+  gtk_notebook_set_current_page (GTK_NOTEBOOK (app->edit_notebook), 0);
 }
 
 void
-on_load_clicked (GtkWidget *widget, App *app)
+on_update_clicked (GtkWidget *widget, gpointer data)
 {
-  load_trainer (app, selected_id (app->edit_list));
-}
-
-void
-on_edit_row_activated (GtkTreeView *view, GtkTreePath *path,
-                       GtkTreeViewColumn *column, App *app)
-{
-  load_trainer (app, selected_id (GTK_WIDGET (view)));
-}
-
-void
-on_update_clicked (GtkWidget *widget, App *app)
-{
+  App *app = &app_data;
+  Trainer *old = trainers_find (app->edit_id);
   Trainer *t;
   GError *error = NULL;
 
-  if (app->edit_id == 0)
+  if (old == NULL)
     {
       message (app, GTK_MESSAGE_WARNING, "Chargez d'abord un entraîneur.");
       return;
     }
-  t = read_form (&app->edit);
+  t = read_form (&app->edit, old->sexe);
   if (!accept (app, t, app->edit_id))
     return;
   if (!trainers_update (app->edit_id, t, &error))
@@ -268,39 +290,52 @@ on_update_clicked (GtkWidget *widget, App *app)
 }
 
 void
-on_edit_cancel_clicked (GtkWidget *widget, App *app)
+on_edit_cancel_clicked (GtkWidget *widget, gpointer data)
 {
+  App *app = &app_data;
+
   app->edit_id = 0;
   fill_form (&app->edit, NULL);
   gtk_entry_set_text (GTK_ENTRY (app->edit_query), "");
-  fill_list (app->edit_list, NULL);
+  fill_edit_list (app, NULL);
 }
 
+/* Ouvre la fenêtre de confirmation de la maquette. */
 void
-on_delete_clicked (GtkWidget *widget, App *app)
+on_delete_clicked (GtkWidget *widget, gpointer data)
 {
-  guint id = selected_id (app->delete_list);
-  Trainer *t = trainers_find (id);
-  GtkWidget *dialog;
-  GError *error = NULL;
-  gint answer;
+  App *app = &app_data;
+  GtkCList *list = GTK_CLIST (app->delete_list);
 
-  if (t == NULL)
+  if (list->selection == NULL)
     {
       message (app, GTK_MESSAGE_WARNING, "Sélectionnez un entraîneur.");
       return;
     }
+  app->delete_id = GPOINTER_TO_UINT (gtk_clist_get_row_data
+      (list, GPOINTER_TO_INT (list->selection->data)));
+  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (app->delete_yes), FALSE);
+  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (app->delete_no), FALSE);
+  gtk_widget_show (app->delete_window);
+}
 
-  dialog = gtk_message_dialog_new (GTK_WINDOW (app->window), GTK_DIALOG_MODAL,
-      GTK_MESSAGE_QUESTION, GTK_BUTTONS_YES_NO,
-      "Voulez-vous vraiment supprimer %s %s ?", t->prenom, t->nom);
-  gtk_window_set_title (GTK_WINDOW (dialog), "Vérification de la suppression");
-  gtk_dialog_set_default_response (GTK_DIALOG (dialog), GTK_RESPONSE_NO);
-  answer = gtk_dialog_run (GTK_DIALOG (dialog));
-  gtk_widget_destroy (dialog);
-  if (answer != GTK_RESPONSE_YES)
+static void
+close_delete_window (App *app)
+{
+  app->delete_id = 0;
+  gtk_widget_hide (app->delete_window);
+}
+
+void
+on_delete_yes_toggled (GtkToggleButton *button, gpointer data)
+{
+  App *app = &app_data;
+  guint id = app->delete_id;
+  GError *error = NULL;
+
+  if (!gtk_toggle_button_get_active (button) || id == 0)
     return;
-
+  close_delete_window (app);
   if (!trainers_remove (id, &error))
     {
       report (app, error);
@@ -315,29 +350,55 @@ on_delete_clicked (GtkWidget *widget, App *app)
 }
 
 void
-on_search_clicked (GtkWidget *widget, App *app)
+on_delete_no_toggled (GtkToggleButton *button, gpointer data)
 {
-  guint n = fill_list (app->search_list, text_of (app->search_query));
-  gchar *status = g_strdup_printf ("%u entraîneur(s) trouvé(s)", n);
-
-  gtk_label_set_text (GTK_LABEL (app->search_status), status);
-  g_free (status);
+  if (gtk_toggle_button_get_active (button))
+    close_delete_window (&app_data);
 }
 
 void
-on_previous_clicked (GtkWidget *widget, App *app)
+on_delete_close_clicked (GtkWidget *widget, gpointer data)
 {
-  gtk_notebook_prev_page (GTK_NOTEBOOK (app->notebook));
+  close_delete_window (&app_data);
+}
+
+/* TRUE : la fenêtre est seulement cachée, pas détruite. */
+gboolean
+on_delete_window_delete (GtkWidget *widget, GdkEvent *event, gpointer data)
+{
+  close_delete_window (&app_data);
+  return TRUE;
 }
 
 void
-on_next_clicked (GtkWidget *widget, App *app)
+on_search_clicked (GtkWidget *widget, gpointer data)
 {
-  gtk_notebook_next_page (GTK_NOTEBOOK (app->notebook));
+  App *app = &app_data;
+
+  if (fill_search_tree (app, text_of (app->search_query)) == 0)
+    message (app, GTK_MESSAGE_INFO, "Aucun entraîneur trouvé.");
 }
 
 void
-on_quit_clicked (GtkWidget *widget, App *app)
+on_previous_clicked (GtkWidget *widget, gpointer data)
 {
-  gtk_widget_destroy (app->window);
+  gtk_notebook_prev_page (GTK_NOTEBOOK (app_data.notebook));
+}
+
+void
+on_next_clicked (GtkWidget *widget, gpointer data)
+{
+  gtk_notebook_next_page (GTK_NOTEBOOK (app_data.notebook));
+}
+
+void
+on_quit_clicked (GtkWidget *widget, gpointer data)
+{
+  gtk_widget_destroy (app_data.window);
+}
+
+void
+on_window_destroy (GtkWidget *widget, gpointer data)
+{
+  gtk_main_quit ();
 }

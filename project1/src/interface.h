@@ -1,39 +1,36 @@
-/* Construction de la fenêtre (d'après la maquette test1.glade). */
+/* Interface chargée depuis la maquette Glade (test1.glade). */
 #ifndef INTERFACE_H
 #define INTERFACE_H
 
 #include <gtk/gtk.h>
+#include <glade/glade.h>
 
 /* Champs d'un formulaire d'entraîneur. */
 typedef struct
 {
   GtkWidget *nom, *prenom, *jour, *mois, *annee;
-  GtkWidget *telephone, *adresse, *code_postal, *email;
-  GtkWidget *specialite, *homme, *femme;
+  GtkWidget *telephone, *adresse, *code_postal, *email, *specialite;
+  GtkWidget *homme, *femme;      /* NULL dans l'onglet Modifier */
 } Form;
-
-/* Colonnes des listes. */
-enum
-{
-  COL_ID, COL_NOM, COL_PRENOM, COL_SPECIALITE, COL_DATE,
-  COL_TELEPHONE, COL_ADRESSE, COL_EMAIL, N_COLS
-};
 
 typedef struct
 {
+  GladeXML *xml;
   GtkWidget *window, *notebook;
 
   Form add;
 
   Form edit;
-  GtkWidget *edit_list, *edit_query;
+  GtkWidget *edit_notebook, *edit_list, *edit_query;
   guint edit_id;                 /* 0 : aucun entraîneur chargé */
 
-  GtkWidget *delete_list;
+  GtkWidget *delete_list, *delete_window, *delete_yes, *delete_no;
+  guint delete_id;
 
-  GtkWidget *search_list, *search_query, *search_status;
+  GtkWidget *search_tree, *search_query;
 } App;
 
-GtkWidget *create_main_window (App *app);
+/* Charge le fichier Glade et relie les signaux ; FALSE en cas d'échec. */
+gboolean interface_load (App *app, const gchar *glade_file);
 
 #endif
